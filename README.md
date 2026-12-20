@@ -70,10 +70,10 @@ project-1/
 ├── README.md
 ├── docs/
 │   └── screenshots/              # README preview screenshots
-│       ├── dashboard-overview.png
-│       ├── dashboard-charts.png
-│       ├── subscriptions-list.png
-│       └── add-subscription.png
+│       ├── Screenshot 2026-12-20 201056.png
+│       ├── Screenshot 2026-12-20 201111.png
+│       ├── Screenshot 2026-12-20 201118.png
+│       └── Screenshot 2026-12-20 201124.png
 ├── server/
 │   ├── .env.example
 │   ├── package.json
@@ -241,22 +241,22 @@ npm run build:client
 ### Dashboard Overview & Currency Dropdown
 Shows active subscription count, monthly/yearly totals in the selected currency, upcoming renewals, overdue date reminder, and the single currency conversion dropdown.
 
-![Dashboard Overview](docs/screenshots/dashboard-overview.png)
+![Dashboard Overview](docs/screenshots/Screenshot%202026-12-20%20201056.png)
 
 ### Category Expense Breakdown & Status Summary
 Interactive monthly-equivalent category bar chart, status summary donut chart, upcoming renewals, and recently added subscriptions.
 
-![Dashboard Charts](docs/screenshots/dashboard-charts.png)
+![Dashboard Charts](docs/screenshots/Screenshot%202026-12-20%20201111.png)
 
 ### All Subscriptions
 Search, category/status filters, sorting, monthly-equivalent values, status badges, relative due dates (including overdue alerts), and quick action buttons.
 
-![All Subscriptions](docs/screenshots/subscriptions-list.png)
+![All Subscriptions](docs/screenshots/Screenshot%202026-12-20%20201118.png)
 
 ### Add Subscription Form
 Clean form supporting currency selection, billing cycles, optional payment method label, reminder lead days, and automatic next billing date calculation.
 
-![Add Subscription Form](docs/screenshots/add-subscription.png)
+![Add Subscription Form](docs/screenshots/Screenshot%202026-12-20%20201124.png)
 
 ---
 
