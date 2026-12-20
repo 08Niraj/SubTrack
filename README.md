@@ -261,3 +261,15 @@ Base URL: `http://localhost:5000/api` (all protected routes require the `subtrac
 | `PATCH` | `/api/subscriptions/:id/cancel` | Required | Record external cancellation confirmation |
 | `DELETE` | `/api/subscriptions/:id` | Required | Permanently delete tracking record |
 | `GET` | `/api/dashboard/stats` | Required | Dashboard stats (`upcomingDays`, `convert`, `displayCurrency`) |
+
+---
+
+## Future Roadmap
+
+Planned enhancements beyond Phase 1:
+
+- **Budget management:** Set monthly/yearly spending limits (overall and per category) with usage progress bars and overspending warnings.
+- **Financial analytics and expense intelligence:** Month-over-month spending trends, renewal forecasting, duplicate/overlap detection, and savings insights.
+- **Socket.IO notifications:** Real-time in-app alerts for upcoming renewals, overdue billing dates, and budget threshold crossings.
+- **Gmail integration:** Opt-in receipt scanning to detect recurring subscription emails and suggest new subscriptions or renewal updates automatically.
+- **CSV/PDF reports:** Export subscription lists and monthly/annual expense summaries as downloadable CSV or formatted PDF reports.
