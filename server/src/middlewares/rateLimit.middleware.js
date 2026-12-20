@@ -1,10 +1,9 @@
 import rateLimit from 'express-rate-limit';
-import { env } from '../config/env.js';
 
 function createAuthLimiter({ windowMs, max, message }) {
   return rateLimit({
     windowMs,
-    max: env.isTest ? 1000 : max,
+    max: process.env.NODE_ENV === 'test' ? 1000 : max,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     message: {
@@ -29,7 +28,7 @@ export const registerRateLimiter = createAuthLimiter({
 
 export const apiRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: env.isTest ? 5000 : 300,
+  max: process.env.NODE_ENV === 'test' ? 5000 : 300,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: {

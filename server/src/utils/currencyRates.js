@@ -1,5 +1,3 @@
-import { env } from "../config/env.js";
-
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 const FRANKFURTER_URL = "https://api.frankfurter.app/latest?from=USD";
 
@@ -26,7 +24,7 @@ let cachedDate = null;
  */
 export const getExchangeRates = async () => {
   // Keep automated tests fast and deterministic (no external network calls).
-  if (env.isTest) {
+  if (process.env.NODE_ENV === "test") {
     return {
       base: "USD",
       rates: { ...FALLBACK_RATES_USD },

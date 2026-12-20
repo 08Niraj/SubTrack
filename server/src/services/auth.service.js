@@ -1,14 +1,13 @@
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
-import { env } from "../config/env.js";
 import { User } from "../models/User.js";
 import AppError from "../utils/AppError.js";
 
 const SALT_ROUNDS = 10;
 
 const createToken = (userId) => {
-  return jwt.sign({ sub: userId.toString() }, env.jwtSecret, {
-    expiresIn: env.jwtExpiresIn,
+  return jwt.sign({ sub: userId.toString() }, process.env.JWT_SECRET, {
+    expiresIn: process.env.JWT_EXPIRES_IN || "7d",
   });
 };
 

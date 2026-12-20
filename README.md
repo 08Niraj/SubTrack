@@ -1,84 +1,168 @@
 # SubTrack — Subscription Tracking & Management Platform (Phase 1)
 
-SubTrack is a multi-user MERN stack application for tracking recurring subscriptions, monitoring estimated monthly/yearly expenses, managing subscription statuses, and visualizing spending by category.
+SubTrack is a multi-user **MERN stack** web application that helps users register, log in, track recurring subscriptions, monitor estimated monthly and yearly spending, manage subscription statuses, and visualize expenses by category.
 
-> **Important scope note:** SubTrack is a subscription **tracking** platform, **not** a payment processor or cancellation agent. Marking a subscription as cancelled only records your external cancellation confirmation, and deleting a record removes it from SubTrack without affecting your actual provider subscription.
+> **Important scope note:** SubTrack is a **subscription tracking** platform — it does **not** process payments or cancel plans on external websites. Marking a subscription as **Cancelled** only records your confirmation that you cancelled it with the provider, and **Deleting** a record only removes it from SubTrack.
 
----
+### Core Features
+- **Authentication & Isolation:** Register, login, logout, `bcrypt` password hashing, JWT stored in an `httpOnly` cookie, Helmet, CORS, rate limiting, and strict `{ _id, userId }` ownership checks on every subscription route.
+- **Subscription Management:** Full CRUD with pause, resume, external-cancellation confirmation, and delete confirmation dialogs.
+- **Accurate UTC Billing Dates:** Pure UTC calendar math (`weekly`, `monthly`, `quarterly`, `yearly`) with month-end and leap-year handling. Opening the dashboard never auto-advances `nextBillingDate`.
+- **Dashboard & Currency Conversion:** KPI cards, category-wise expense bar chart, status summary donut chart, upcoming renewals, and recently added lists. Supports a single **Currency** dropdown on the dashboard (`INR`, `USD`, `EUR`, `GBP`, `AUD`, `CAD`, `SGD`, `JPY`) powered by the free Frankfurter API (1-hour cache + offline fallback rates).
+- **Search, Filter, Sort & Pagination:** Search by name, filter by category/status, sort by next billing date, amount, or creation date, with paginated results.
+- **Clean JavaScript Stack:** Plain ES module JavaScript throughout with straightforward manual request validation middlewares (no Zod/Joi, no TypeScript).
 
-## Tech Stack
-
+### Tech Stack
 - **Frontend:** React.js (Vite), Tailwind CSS, React Router DOM, Axios, Recharts, Lucide React
-- **Backend:** Node.js, Express.js, MongoDB, Mongoose, JWT (httpOnly cookies), bcrypt, Helmet, CORS, express-rate-limit
-- **Validation:** Plain JavaScript validation middlewares (no Zod/Joi) with explicit field whitelisting
-- **Language:** JavaScript (ES Modules)
+- **Backend:** Node.js, Express.js, MongoDB, Mongoose, JWT, bcrypt, Helmet, CORS, express-rate-limit
+- **Testing:** Node.js built-in test runner (`node --test`), Supertest, `mongodb-memory-server`
 
 ---
 
-## Project Structure
+## Seeding
+
+SubTrack includes an idempotent seed script ([`server/src/utils/seed.js`](server/src/utils/seed.js)) that creates two demo accounts with realistic subscriptions covering all billing cycles (`weekly`, `monthly`, `quarterly`, `yearly`), all statuses (`active`, `paused`, `cancelled`, `expired`), upcoming renewals, and one overdue sample.
+
+```bash
+# Add demo users and subscriptions (safe to run multiple times)
+npm run seed:server
+
+# Wipe and re-seed only the demo accounts' subscriptions
+npm run seed:reset
+```
+
+### Demo Accounts (local development only)
+
+| Email | Password | Seeded Data |
+| --- | --- | --- |
+| `aarav@subtrack.dev` | `Password123` | 10 subscriptions (mixed cycles, statuses, upcoming renewals + 1 overdue item) |
+| `priya@subtrack.dev` | `Password123` | 4 subscriptions (for testing multi-user data isolation) |
+
+> Dates are generated relative to today in UTC so charts and upcoming renewals show live data immediately.
+
+---
+
+## Folder Structure
 
 ```text
 project-1/
-├── package.json
+├── package.json                  # Root helper scripts
 ├── README.md
+├── docs/
+│   └── screenshots/              # README preview screenshots
+│       ├── dashboard-overview.png
+│       ├── dashboard-charts.png
+│       ├── subscriptions-list.png
+│       └── add-subscription.png
 ├── server/
 │   ├── .env.example
 │   ├── package.json
 │   ├── src/
-│   │   ├── config/        # env.js, db.js
-│   │   ├── models/        # User.js, Subscription.js
-│   │   ├── validators/    # Plain JS request validation middlewares
-│   │   ├── middlewares/   # auth, error, rateLimit
-│   │   ├── services/      # auth, subscription, dashboard business logic
-│   │   ├── controllers/   # Thin HTTP handlers
-│   │   ├── routes/        # auth, subscription, dashboard, index
-│   │   ├── utils/         # AppError, asyncHandler, response, billingDates, expenseCalc, cookies
+│   │   ├── config/
+│   │   │   └── db.js             # MongoDB connection helper
+│   │   ├── models/
+│   │   │   ├── User.js
+│   │   │   └── Subscription.js
+│   │   ├── validators/
+│   │   │   ├── auth.validator.js
+│   │   │   └── subscription.validator.js
+│   │   ├── middlewares/
+│   │   │   ├── auth.middleware.js
+│   │   │   ├── error.middleware.js
+│   │   │   └── rateLimit.middleware.js
+│   │   ├── services/
+│   │   │   ├── auth.service.js
+│   │   │   ├── subscription.service.js
+│   │   │   └── dashboard.service.js
+│   │   ├── controllers/
+│   │   │   ├── auth.controller.js
+│   │   │   ├── subscription.controller.js
+│   │   │   └── dashboard.controller.js
+│   │   ├── routes/
+│   │   │   ├── auth.routes.js
+│   │   │   ├── subscription.routes.js
+│   │   │   └── dashboard.routes.js
+│   │   ├── utils/
+│   │   │   ├── AppError.js
+│   │   │   ├── asyncHandler.js
+│   │   │   ├── billingDates.js   # Pure UTC date calculations
+│   │   │   ├── cookies.js
+│   │   │   ├── currencyRates.js  # Live FX rates + cache + fallback
+│   │   │   ├── expenseCalc.js    # Monthly/yearly & currency summaries
+│   │   │   ├── response.js       # Consistent ok/created helpers
+│   │   │   └── seed.js           # Demo data seeder
 │   │   ├── app.js
 │   │   └── server.js
-│   └── tests/             # Unit & API integration tests (node --test)
+│   └── tests/
+│       ├── billingDates.test.js
+│       ├── expenseCalc.test.js
+│       └── api.test.js
 └── client/
     ├── .env.example
     ├── index.html
     ├── package.json
-    ├── vite.config.js
+    ├── vite.config.js            # /api proxy + manual chunk splitting
+    ├── tailwind.config.js
     └── src/
-        ├── api/           # Axios client & API helpers
-        ├── components/    # layout, common, subscriptions
-        ├── context/       # AuthContext
-        ├── pages/         # Login, Register, Dashboard, Subscriptions, Add, Edit, Detail, Settings
-        └── utils/         # constants, formatters
+        ├── api/                  # Axios client & API helpers
+        ├── components/
+        │   ├── common/           # ProtectedRoute, ConfirmDialog, Pagination, Toast, etc.
+        │   ├── layout/           # AppLayout, Sidebar, TopNav
+        │   └── subscriptions/    # SubscriptionForm, SubscriptionTable, CancelDialog
+        ├── context/
+        │   └── AuthContext.jsx
+        ├── pages/
+        │   ├── LoginPage.jsx
+        │   ├── RegisterPage.jsx
+        │   ├── DashboardPage.jsx
+        │   ├── SubscriptionsPage.jsx
+        │   ├── AddSubscriptionPage.jsx
+        │   ├── EditSubscriptionPage.jsx
+        │   ├── SubscriptionDetailPage.jsx
+        │   ├── SettingsPage.jsx
+        │   └── NotFoundPage.jsx
+        ├── utils/                # constants.js, formatters.js
+        ├── App.jsx
+        └── main.jsx
 ```
 
 ---
 
-## Prerequisites
+## How We Used CodeZero
 
-- **Node.js** 18+ (tested on v22.19.0)
-- **npm** 9+
-- **MongoDB** (local MongoDB Community Server or MongoDB Atlas connection string)
+We used the **CodeZero** VS Code extension (powered by GitHub Copilot CLI) as a review, indexing, and security check layer on top of this repository:
+
+1. **Workspace Indexing & Code Graph:** Connected the repository so CodeZero could trace connections across `server/` (`routes → controllers → services → models → utils`) and `client/` (`api → context → pages → components`).
+2. **Code Review Pass:** Caught four real improvements which were fixed and covered by tests:
+   - **Major:** Mixed-currency fallback in `expenseCalc.js` when none of a user's active subscriptions match their preferred currency.
+   - **Minor:** Strict boolean parsing for `recalculateNextBillingDate` (so `"false"` is never coerced to `true`).
+   - **Minor:** Allowing users to clear `nextBillingDate` on edit by sending `null` to trigger recalculation.
+   - **Nit:** Splitting frontend vendor/chart chunks in `vite.config.js` to eliminate Vite's 500 kB chunk warning.
+3. **Security Audit:** Verified authentication, authorization, cross-user data isolation, mass assignment, input validation, cookie security, CORS, rate limiting, secrets handling, injection safety, and data exposure — result: **0 vulnerabilities found, Overall risk: Low**.
+4. **Git Tree Review:** Used the visual diff/history flow to verify changes stayed scoped and `.env` files remained untracked before pushing to GitHub.
 
 ---
 
-## Setup Instructions
+## How to Run the Repo
 
-### 1. Install dependencies
+### Prerequisites
+- **Node.js** 18+ (tested with v22.19.0)
+- **npm** 9+
+- **MongoDB** (local MongoDB Community Server or MongoDB Atlas)
 
-From the project root:
+### 1. Clone and install dependencies
 
 ```bash
+git clone https://github.com/08Niraj/SubTrack.git
+cd SubTrack
 npm run install:all
 ```
 
-Or separately:
-
-```bash
-cd server && npm install
-cd ../client && npm install
-```
+*(Or install separately: `cd server && npm install` and `cd ../client && npm install`.)*
 
 ### 2. Configure environment variables
 
-Copy the example files and fill in your values:
+Copy the example files:
 
 ```bash
 cp server/.env.example server/.env
@@ -89,41 +173,29 @@ cp client/.env.example client/.env
 
 | Variable | Description | Example |
 | --- | --- | --- |
-| `NODE_ENV` | Runtime environment (`development` / `production`) | `development` |
-| `PORT` | Backend HTTP port | `5000` |
-| `MONGO_URI` | MongoDB connection string | `mongodb://127.0.0.1:27017/subtrack` |
-| `JWT_SECRET` | Strong random secret (32+ chars; **never commit**) | `your-random-32-plus-char-secret` |
-| `JWT_EXPIRES_IN` | JWT lifetime (`7d`, `24h`, etc.) | `7d` |
+| `NODE_ENV` | `development` or `production` | `development` |
+| `PORT` | Backend server port | `5000` |
+| `MONGO_URI` | MongoDB connection URI (include database name) | `mongodb://127.0.0.1:27017/subtrack` |
+| `JWT_SECRET` | Strong random secret (32+ chars; **never commit**) | `replace-with-random-32-plus-char-secret` |
+| `JWT_EXPIRES_IN` | Token expiration window | `7d` |
 | `CLIENT_URL` | Allowed CORS origin(s), comma-separated | `http://localhost:5173` |
-| `COOKIE_NAME` | Name of the httpOnly auth cookie | `subtrack_token` |
+| `COOKIE_NAME` | `httpOnly` auth cookie name | `subtrack_token` |
 
 #### `client/.env`
 
 | Variable | Description | Example |
 | --- | --- | --- |
-| `VITE_API_BASE_URL` | Leave blank in local dev to use Vite's `/api` proxy (recommended for httpOnly cookies). Set in production. | *(empty)* |
+| `VITE_API_BASE_URL` | Leave **blank** in local dev to use Vite's `/api` proxy (recommended for `httpOnly` cookies). Set to your backend `/api` URL in production. | *(empty)* |
 
 ### 3. Seed demo data (optional)
-
-Populate MongoDB with two demo users and sample subscriptions (covers all billing cycles, statuses, upcoming renewals, and an overdue sample):
 
 ```bash
 npm run seed:server
 ```
 
-To reset and re-seed only the demo accounts' subscriptions:
+### 4. Start backend and frontend
 
-```bash
-npm run seed:reset
-```
-
-Demo login credentials (local development only):
-- `aarav@subtrack.dev` / `Password123` (10 subscriptions)
-- `priya@subtrack.dev` / `Password123` (4 subscriptions)
-
-### 4. Run in development
-
-Open two terminals from the project root:
+Open two terminals in the project root:
 
 ```bash
 # Terminal 1 — Backend API (http://localhost:5000)
@@ -133,127 +205,59 @@ npm run dev:server
 npm run dev:client
 ```
 
-### 4. Build frontend for production
+### 5. Run tests & production build
 
 ```bash
+# Run all 10 backend unit & API integration tests (uses mongodb-memory-server)
+npm run test:server
+
+# Build frontend for production
 npm run build:client
 ```
 
 ---
 
-## API Documentation
+## Screenshots
 
-Base URL: `http://localhost:5000/api`
+### Dashboard Overview & Currency Dropdown
+Shows active subscription count, monthly/yearly totals in the selected currency, upcoming renewals, overdue date reminder, and the single currency conversion dropdown.
 
-All protected routes require a valid JWT sent via the `subtrack_token` httpOnly cookie (or `Authorization: Bearer <token>` header).
+![Dashboard Overview](docs/screenshots/dashboard-overview.png)
 
-### Consistent Response Format
+### Category Expense Breakdown & Status Summary
+Interactive monthly-equivalent category bar chart, status summary donut chart, upcoming renewals, and recently added subscriptions.
 
-Success:
-```json
-{
-  "success": true,
-  "message": "Subscriptions retrieved successfully",
-  "data": { ... },
-  "meta": { "pagination": { ... } }
-}
-```
+![Dashboard Charts](docs/screenshots/dashboard-charts.png)
 
-Error:
-```json
-{
-  "success": false,
-  "message": "Descriptive error message"
-}
-```
+### All Subscriptions
+Search, category/status filters, sorting, monthly-equivalent values, status badges, relative due dates (including overdue alerts), and quick action buttons.
 
-### Health Check
+![All Subscriptions](docs/screenshots/subscriptions-list.png)
 
-| Method | Endpoint | Auth | Description |
-| --- | --- | --- | --- |
-| `GET` | `/api/health` | Public | API status check |
+### Add Subscription Form
+Clean form supporting currency selection, billing cycles, optional payment method label, reminder lead days, and automatic next billing date calculation.
 
-### Authentication
+![Add Subscription Form](docs/screenshots/add-subscription.png)
+
+---
+
+## API Overview
+
+Base URL: `http://localhost:5000/api` (all protected routes require the `subtrack_token` `httpOnly` cookie or `Authorization: Bearer <token>` header).
 
 | Method | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
-| `POST` | `/api/auth/register` | Public (rate limited) | Register a new user & set auth cookie (`201`) |
-| `POST` | `/api/auth/login` | Public (rate limited) | Authenticate user & set auth cookie (`200`) |
-| `POST` | `/api/auth/logout` | Public | Clear auth cookie (`200`) |
-| `GET` | `/api/auth/me` | Required | Get current authenticated user profile |
-
-### Subscriptions
-
-| Method | Endpoint | Auth | Description |
-| --- | --- | --- | --- |
-| `GET` | `/api/subscriptions` | Required | List user's subscriptions (supports search, filter, sort, pagination) |
-| `POST` | `/api/subscriptions` | Required | Create subscription (`201`) |
-| `GET` | `/api/subscriptions/:id` | Required | Get subscription details (ownership enforced) |
-| `PUT` | `/api/subscriptions/:id` | Required | Edit subscription details (ownership enforced) |
+| `GET` | `/api/health` | Public | API health check |
+| `POST` | `/api/auth/register` | Public (rate limited) | Register user & set auth cookie |
+| `POST` | `/api/auth/login` | Public (rate limited) | Sign in & set auth cookie |
+| `POST` | `/api/auth/logout` | Public | Clear auth cookie |
+| `GET` | `/api/auth/me` | Required | Get current user profile |
+| `GET` | `/api/subscriptions` | Required | List subscriptions (`search`, `category`, `status`, `sortBy`, `sortOrder`, `page`, `limit`) |
+| `POST` | `/api/subscriptions` | Required | Create subscription |
+| `GET` | `/api/subscriptions/:id` | Required | Get subscription details |
+| `PUT` | `/api/subscriptions/:id` | Required | Update subscription (`nextBillingDate: null` recalculates date) |
 | `PATCH` | `/api/subscriptions/:id/pause` | Required | Pause tracking (`active` → `paused`) |
 | `PATCH` | `/api/subscriptions/:id/resume` | Required | Resume tracking (`paused` → `active`) |
-| `PATCH` | `/api/subscriptions/:id/cancel` | Required | Record external cancellation confirmation (`active\|paused` → `cancelled`) |
-| `DELETE` | `/api/subscriptions/:id` | Required | Permanently delete tracking record from SubTrack |
-
-Query parameters for `GET /api/subscriptions`:
-- `search` — case-insensitive substring match on `name`
-- `category` — filter by category
-- `status` — `active`, `paused`, `cancelled`, or `expired`
-- `sortBy` — `nextBillingDate` (default), `amount`, `createdAt`, `name`
-- `sortOrder` — `asc` (default) or `desc`
-- `page` — page number (default `1`)
-- `limit` — items per page (default `10`, max `100`)
-
-### Dashboard
-
-| Method | Endpoint | Auth | Description |
-| --- | --- | --- | --- |
-| `GET` | `/api/dashboard/stats` | Required | Returns active count, monthly/yearly totals, upcoming renewals, recently added, category breakdown, and status summary. Accepts optional `?upcomingDays=30&convert=true&displayCurrency=INR`. |
-
----
-
-## Billing Date & Expense Rules
-
-- All dates are validated and calculated in **pure UTC calendar math** (`YYYY-MM-DD`) to prevent local timezone drift.
-- Month-end dates and leap years are preserved with anchor-day clamping (e.g., `2025-01-31` → `2025-02-28` → `2025-03-31`, `2024-01-31` → `2024-02-29` → `2024-03-31`).
-- Opening the dashboard **never** mutates or auto-advances `nextBillingDate`.
-- Monthly equivalent conversions:
-  - `weekly`: `amount * 52 / 12`
-  - `monthly`: `amount`
-  - `quarterly`: `amount / 3`
-  - `yearly`: `amount / 12`
-- Yearly equivalent conversions:
-  - `weekly`: `amount * 52`
-  - `monthly`: `amount * 12`
-  - `quarterly`: `amount * 4`
-  - `yearly`: `amount`
-- Only `active` subscriptions are included in estimated recurring spending totals and category expense breakdowns.
-
----
-
-## Testing
-
-For a record of how CodeZero was used to inspect, fix, test, and review this
-application, see [CODEZERO_USAGE.md](CODEZERO_USAGE.md).
-
-Run all backend unit and API integration tests (uses Node.js built-in test runner + `mongodb-memory-server`):
-
-```bash
-npm run test:server
-```
-
-Run only pure unit tests (no MongoDB download required):
-
-```bash
-node --test server/tests/billingDates.test.js server/tests/expenseCalc.test.js
-```
-
-What is tested:
-- Billing cycle calculations (weekly, monthly, quarterly, yearly, month-end, leap year, invalid dates)
-- Expense conversions and exclusion of paused/cancelled/expired records
-- Registration, duplicate email, login, invalid credentials, logout, protected route `401`
-- Subscription CRUD & validation
-- Strict cross-user data isolation
-- Mass-assignment protection (`userId` in request body ignored)
-- Dashboard calculations & read-only behavior (stored `nextBillingDate` untouched)
-- Status transitions (pause, resume, cancel, invalid duplicate transitions)
+| `PATCH` | `/api/subscriptions/:id/cancel` | Required | Record external cancellation confirmation |
+| `DELETE` | `/api/subscriptions/:id` | Required | Permanently delete tracking record |
+| `GET` | `/api/dashboard/stats` | Required | Dashboard stats (`upcomingDays`, `convert`, `displayCurrency`) |

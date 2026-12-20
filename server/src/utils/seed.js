@@ -1,6 +1,6 @@
+import "dotenv/config";
 import bcrypt from "bcrypt";
 import { connectDB, disconnectDB } from "../config/db.js";
-import { env } from "../config/env.js";
 import { Subscription } from "../models/Subscription.js";
 import { User } from "../models/User.js";
 import { addUTCDays, getUTCToday } from "./billingDates.js";
@@ -205,7 +205,7 @@ const seedDatabase = async () => {
   const shouldReset = process.argv.includes("--reset");
 
   try {
-    await connectDB(env.mongoUri);
+    await connectDB(process.env.MONGO_URI);
     console.log("Connected to MongoDB for seeding...");
 
     for (const demoUser of demoUsers) {

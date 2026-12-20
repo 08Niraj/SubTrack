@@ -1,4 +1,3 @@
-import { env } from "../config/env.js";
 import AppError from "../utils/AppError.js";
 
 export const notFoundHandler = (req, res, next) => {
@@ -6,7 +5,7 @@ export const notFoundHandler = (req, res, next) => {
 };
 
 export const errorHandler = (err, req, res, next) => {
-  if (!env.isTest) {
+  if (process.env.NODE_ENV !== "test") {
     console.error(err);
   }
 
@@ -45,7 +44,7 @@ export const errorHandler = (err, req, res, next) => {
     statusCode = 403;
   }
 
-  if (statusCode === 500 && env.isProduction) {
+  if (statusCode === 500 && process.env.NODE_ENV === "production") {
     message = "Internal Server Error";
   }
 

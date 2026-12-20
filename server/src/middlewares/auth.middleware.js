@@ -1,12 +1,12 @@
 import jwt from "jsonwebtoken";
-import { env } from "../config/env.js";
 import { User } from "../models/User.js";
 import AppError from "../utils/AppError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
 const getTokenFromRequest = (req) => {
-  if (req.cookies && req.cookies[env.cookieName]) {
-    return req.cookies[env.cookieName];
+  const cookieName = process.env.COOKIE_NAME || "subtrack_token";
+  if (req.cookies && req.cookies[cookieName]) {
+    return req.cookies[cookieName];
   }
 
   const authHeader = req.headers.authorization;
@@ -26,7 +26,7 @@ export const authenticate = asyncHandler(async (req, res, next) => {
 
   let decoded;
   try {
-    decoded = jwt.verify(token, env.jwtSecret);
+    decoded = jwt.verify(token, process.env.JWT_SECRET);
   } catch (error) {
     if (error.name === "TokenExpiredError") {
       throw new AppError("Your session has expired. Please sign in again.", 401);

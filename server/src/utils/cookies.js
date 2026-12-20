@@ -1,5 +1,3 @@
-import { env } from '../config/env.js';
-
 const DURATION_UNITS = {
   s: 1000,
   m: 60 * 1000,
@@ -21,20 +19,22 @@ export function parseDurationToMs(duration) {
 }
 
 export function getAuthCookieOptions() {
+  const isProduction = process.env.NODE_ENV === 'production';
   return {
     httpOnly: true,
-    secure: env.isProduction,
-    sameSite: env.isProduction ? 'none' : 'lax',
-    maxAge: parseDurationToMs(env.jwtExpiresIn),
+    secure: isProduction,
+    sameSite: isProduction ? 'none' : 'lax',
+    maxAge: parseDurationToMs(process.env.JWT_EXPIRES_IN || '7d'),
     path: '/',
   };
 }
 
 export function getClearCookieOptions() {
+  const isProduction = process.env.NODE_ENV === 'production';
   return {
     httpOnly: true,
-    secure: env.isProduction,
-    sameSite: env.isProduction ? 'none' : 'lax',
+    secure: isProduction,
+    sameSite: isProduction ? 'none' : 'lax',
     path: '/',
   };
 }

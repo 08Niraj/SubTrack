@@ -7,15 +7,13 @@ process.env.NODE_ENV = "test";
 process.env.JWT_SECRET = "test-secret-key-for-subtrack-only-32chars";
 
 const { connectDB, disconnectDB } = await import("../src/config/db.js");
-const { createApp } = await import("../src/app.js");
+const { default: app } = await import("../src/app.js");
 
 let mongod;
-let app;
 
 test.before(async () => {
   mongod = await MongoMemoryServer.create();
   await connectDB(mongod.getUri());
-  app = createApp();
 });
 
 test.after(async () => {
