@@ -208,7 +208,7 @@ Query parameters for `GET /api/subscriptions`:
 
 | Method | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/dashboard/stats` | Required | Returns active count, monthly/yearly totals, upcoming renewals, recently added, category breakdown, and status summary. Accepts optional `?upcomingDays=30`. |
+| `GET` | `/api/dashboard/stats` | Required | Returns active count, monthly/yearly totals, upcoming renewals, recently added, category breakdown, and status summary. Accepts optional `?upcomingDays=30&convert=true&displayCurrency=INR`. |
 
 ---
 
@@ -232,6 +232,9 @@ Query parameters for `GET /api/subscriptions`:
 ---
 
 ## Testing
+
+For a record of how CodeZero was used to inspect, fix, test, and review this
+application, see [CODEZERO_USAGE.md](CODEZERO_USAGE.md).
 
 Run all backend unit and API integration tests (uses Node.js built-in test runner + `mongodb-memory-server`):
 

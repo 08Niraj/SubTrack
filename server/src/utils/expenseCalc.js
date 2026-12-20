@@ -1,3 +1,5 @@
+import { convertAmount } from "./currencyRates.js";
+
 const MONTHLY_MULTIPLIERS = Object.freeze({
   weekly: 52 / 12,
   monthly: 1,
@@ -42,8 +44,20 @@ export function toYearlyEquivalent(amount, billingCycle) {
  * Aggregate dashboard expense metrics from a user's subscriptions.
  * Only subscriptions with status === 'active' count toward recurring spending totals
  * and category-wise expense breakdowns.
+ *
+ * When options.convert is true and options.rates is provided, all active subscriptions
+ * with available rates are converted into targetCurrency.
  */
-export function calculateExpenseSummary(subscriptions, preferredCurrency = 'INR') {
+export function calculateExpenseSummary(
+  subscriptions,
+  preferredCurrency = "INR",
+  options = {}
+) {
+  const preferredUpper = preferredCurrency.toUpperCase();
+  const convertEnabled = Boolean(options.convert && options.rates);
+  const targetCurrency = (options.targetCurrency || preferredUpper).toUpperCase();
+  const rates = options.rates || null;
+
   const statusSummary = {
     active: 0,
     paused: 0,
@@ -60,15 +74,14 @@ export function calculateExpenseSummary(subscriptions, preferredCurrency = 'INR'
     }
 
     // Strictly exclude paused, cancelled, and expired subscriptions from active totals.
-    if (sub.status !== 'active') {
+    if (sub.status !== "active") {
       continue;
     }
 
     const monthlyRaw = Number(sub.amount) * (MONTHLY_MULTIPLIERS[sub.billingCycle] ?? 0);
     const yearlyRaw = Number(sub.amount) * (YEARLY_MULTIPLIERS[sub.billingCycle] ?? 0);
-    const currency = (sub.currency || preferredCurrency || 'INR').toUpperCase();
+    const currency = (sub.currency || preferredUpper || "INR").toUpperCase();
 
-    // Track per-currency totals so mixed currencies remain transparent without fake FX rates.
     const existingCurrency = currencyTotalsMap.get(currency) || {
       currency,
       monthlyTotal: 0,
@@ -82,20 +95,96 @@ export function calculateExpenseSummary(subscriptions, preferredCurrency = 'INR'
   }
 
   const currencyBreakdown = Array.from(currencyTotalsMap.values())
-    .map((entry) => ({
-      currency: entry.currency,
-      monthlyTotal: roundCurrency(entry.monthlyTotal),
-      yearlyTotal: roundCurrency(entry.yearlyTotal),
-      activeCount: entry.activeCount,
-    }))
+    .map((entry) => {
+      const convertedMonthly = convertEnabled
+        ? convertAmount(entry.monthlyTotal, entry.currency, targetCurrency, rates)
+        : null;
+      return {
+        currency: entry.currency,
+        monthlyTotal: roundCurrency(entry.monthlyTotal),
+        yearlyTotal: roundCurrency(entry.yearlyTotal),
+        activeCount: entry.activeCount,
+        ...(convertEnabled
+          ? {
+              convertedMonthlyTotal:
+                convertedMonthly !== null ? roundCurrency(convertedMonthly) : null,
+            }
+          : {}),
+      };
+    })
     .sort((a, b) => b.monthlyTotal - a.monthlyTotal || a.currency.localeCompare(b.currency));
 
   const hasMixedCurrencies = currencyBreakdown.length > 1;
-  const preferredUpper = preferredCurrency.toUpperCase();
-  const hasPreferredCurrency = currencyBreakdown.some((entry) => entry.currency === preferredUpper);
+  const unconvertedCurrencies = [];
 
-  // Use preferred currency if any active subscription uses it.
-  // Otherwise fall back to the top active currency so totals are never silently zero.
+  // Combined converted mode: convert every active subscription into targetCurrency.
+  if (convertEnabled) {
+    let estimatedMonthlyRaw = 0;
+    let estimatedYearlyRaw = 0;
+    const categoryMap = new Map();
+
+    for (const sub of subscriptions) {
+      if (sub.status !== "active") continue;
+      const subCurrency = (sub.currency || preferredUpper || "INR").toUpperCase();
+      const monthlyRaw = Number(sub.amount) * (MONTHLY_MULTIPLIERS[sub.billingCycle] ?? 0);
+      const yearlyRaw = Number(sub.amount) * (YEARLY_MULTIPLIERS[sub.billingCycle] ?? 0);
+
+      const convertedMonthly = convertAmount(monthlyRaw, subCurrency, targetCurrency, rates);
+      const convertedYearly = convertAmount(yearlyRaw, subCurrency, targetCurrency, rates);
+
+      if (convertedMonthly === null || convertedYearly === null) {
+        if (!unconvertedCurrencies.includes(subCurrency)) {
+          unconvertedCurrencies.push(subCurrency);
+        }
+        continue;
+      }
+
+      estimatedMonthlyRaw += convertedMonthly;
+      estimatedYearlyRaw += convertedYearly;
+
+      const existing = categoryMap.get(sub.category) || {
+        category: sub.category,
+        monthlyTotal: 0,
+        yearlyTotal: 0,
+        count: 0,
+      };
+      existing.monthlyTotal += convertedMonthly;
+      existing.yearlyTotal += convertedYearly;
+      existing.count += 1;
+      categoryMap.set(sub.category, existing);
+    }
+
+    const estimatedMonthlySpending = roundCurrency(estimatedMonthlyRaw);
+    const estimatedYearlySpending = roundCurrency(estimatedYearlyRaw);
+
+    const categoryBreakdown = Array.from(categoryMap.values())
+      .map((entry) => ({
+        category: entry.category,
+        monthlyTotal: roundCurrency(entry.monthlyTotal),
+        yearlyTotal: roundCurrency(entry.yearlyTotal),
+        count: entry.count,
+        percentage:
+          estimatedMonthlySpending > 0
+            ? roundCurrency((entry.monthlyTotal / estimatedMonthlySpending) * 100)
+            : 0,
+      }))
+      .sort((a, b) => b.monthlyTotal - a.monthlyTotal);
+
+    return {
+      currency: targetCurrency,
+      hasMixedCurrencies,
+      currencyBreakdown,
+      unconvertedCurrencies,
+      totalActiveSubscriptions: statusSummary.active,
+      estimatedMonthlySpending,
+      estimatedYearlySpending,
+      categoryBreakdown,
+      statusSummary,
+    };
+  }
+
+  // Non-converted mode: use preferred currency if present, otherwise fall back to top active currency.
+  const hasPreferredCurrency = currencyBreakdown.some((entry) => entry.currency === preferredUpper);
   const effectiveCurrency =
     hasPreferredCurrency || currencyBreakdown.length === 0
       ? preferredUpper
@@ -109,11 +198,10 @@ export function calculateExpenseSummary(subscriptions, preferredCurrency = 'INR'
     ? roundCurrency(effectiveCurrencyTotals.yearlyTotal)
     : 0;
 
-  // Category breakdown only sums active subscriptions in effectiveCurrency (never mixes currencies).
   const effectiveCategoryMap = new Map();
   for (const sub of subscriptions) {
-    if (sub.status !== 'active') continue;
-    const subCurrency = (sub.currency || preferredUpper || 'INR').toUpperCase();
+    if (sub.status !== "active") continue;
+    const subCurrency = (sub.currency || preferredUpper || "INR").toUpperCase();
     if (subCurrency !== effectiveCurrency) continue;
 
     const monthlyRaw = Number(sub.amount) * (MONTHLY_MULTIPLIERS[sub.billingCycle] ?? 0);
@@ -147,6 +235,7 @@ export function calculateExpenseSummary(subscriptions, preferredCurrency = 'INR'
     currency: effectiveCurrency,
     hasMixedCurrencies,
     currencyBreakdown,
+    unconvertedCurrencies,
     totalActiveSubscriptions: statusSummary.active,
     estimatedMonthlySpending,
     estimatedYearlySpending,

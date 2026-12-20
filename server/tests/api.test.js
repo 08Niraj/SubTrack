@@ -164,6 +164,66 @@ test("SubTrack API: auth, CRUD, isolation, status changes, and dashboard stats",
   assert.equal(statsAfterCancel.body.data.stats.totalActiveSubscriptions, 1);
   assert.equal(statsAfterCancel.body.data.stats.estimatedMonthlySpending, 499);
   assert.equal(statsAfterCancel.body.data.stats.statusSummary.cancelled, 1);
+  assert.equal(statsAfterCancel.body.data.stats.conversion.enabled, false);
+
+  // Add a USD subscription and test combined conversion toggle on dashboard
+  const createUsd = await userAAgent.post("/api/subscriptions").send({
+    name: "Cloud Tool",
+    amount: 10,
+    currency: "USD",
+    category: "Productivity",
+    billingCycle: "monthly",
+    startDate: "2026-12-01",
+    nextBillingDate: "2027-12-01",
+  });
+  assert.equal(createUsd.status, 201);
+  const usdSubId = createUsd.body.data.subscription.id;
+
+  // Unconverted: INR only (499/mo), mixed flag true
+  const unconvertedStats = await userAAgent.get("/api/dashboard/stats?convert=false");
+  assert.equal(unconvertedStats.status, 200);
+  assert.equal(unconvertedStats.body.data.stats.hasMixedCurrencies, true);
+  assert.equal(unconvertedStats.body.data.stats.currency, "INR");
+  assert.equal(unconvertedStats.body.data.stats.estimatedMonthlySpending, 499);
+
+  // Combined in INR (fallback USD->INR rate = 85 in test mode): 499 + 850 = 1349/mo
+  const convertedStats = await userAAgent.get("/api/dashboard/stats?convert=true&displayCurrency=INR");
+  assert.equal(convertedStats.status, 200);
+  assert.equal(convertedStats.body.data.stats.conversion.enabled, true);
+  assert.equal(convertedStats.body.data.stats.conversion.isConverted, true);
+  assert.equal(convertedStats.body.data.stats.currency, "INR");
+  assert.equal(convertedStats.body.data.stats.estimatedMonthlySpending, 1349);
+  assert.equal(convertedStats.body.data.stats.estimatedYearlySpending, 16188);
+
+  // Convert all active subscriptions to USD (499/85 + 10 = 15.87/mo)
+  const convertedUsd = await userAAgent.get("/api/dashboard/stats?convert=true&displayCurrency=USD");
+  assert.equal(convertedUsd.status, 200);
+  assert.equal(convertedUsd.body.data.stats.currency, "USD");
+  assert.equal(convertedUsd.body.data.stats.estimatedMonthlySpending, 15.87);
+
+  // Auto targetCurrency when User B has only USD active subs -> defaults to USD without conversion
+  const bUsd = await userBAgent.post("/api/subscriptions").send({
+    name: "US SaaS",
+    amount: 20,
+    currency: "USD",
+    category: "Software",
+    billingCycle: "monthly",
+    startDate: "2026-12-01",
+    nextBillingDate: "2027-12-01",
+  });
+  const bAutoStats = await userBAgent.get("/api/dashboard/stats?convert=true");
+  assert.equal(bAutoStats.status, 200);
+  assert.equal(bAutoStats.body.data.stats.currency, "USD");
+  assert.equal(bAutoStats.body.data.stats.estimatedMonthlySpending, 20);
+  assert.equal(bAutoStats.body.data.stats.conversion.isConverted, false);
+  await userBAgent.delete(`/api/subscriptions/${bUsd.body.data.subscription.id}`);
+
+  // Invalid convert / displayCurrency rejected
+  assert.equal((await userAAgent.get("/api/dashboard/stats?convert=yes")).status, 400);
+  assert.equal((await userAAgent.get("/api/dashboard/stats?convert=true&displayCurrency=XYZ")).status, 400);
+
+  // Remove USD sub so later checks stay clean
+  await userAAgent.delete(`/api/subscriptions/${usdSubId}`);
 
   // 6. Search, filter, sort, pagination
   const searchRes = await userAAgent.get("/api/subscriptions?search=net");

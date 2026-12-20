@@ -13,11 +13,12 @@ import {
   YAxis,
 } from 'recharts';
 import {
-  AlertTriangle,
+  ArrowLeftRight,
   ArrowRight,
   CalendarClock,
   CheckCircle2,
   Clock,
+  Loader2,
   Plus,
   TrendingUp,
   Wallet,
@@ -27,7 +28,12 @@ import { EmptyState } from '../components/common/EmptyState.jsx';
 import { ErrorAlert } from '../components/common/ErrorAlert.jsx';
 import { LoadingSpinner } from '../components/common/LoadingSpinner.jsx';
 import { StatusBadge } from '../components/common/StatusBadge.jsx';
-import { CATEGORY_COLORS, STATUS_COLORS } from '../utils/constants.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import {
+  CATEGORY_COLORS,
+  STATUS_COLORS,
+  SUPPORTED_CURRENCIES,
+} from '../utils/constants.js';
 import {
   capitalize,
   formatCurrency,
@@ -38,26 +44,78 @@ import {
 } from '../utils/formatters.js';
 
 export function DashboardPage() {
+  const { user } = useAuth();
+  const storageKey = user?.id ? `subtrack_display_currency_${user.id}` : null;
+
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  const loadStats = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  // Empty string means "auto" (use user's active currency or defaultCurrency on backend)
+  const [selectedCurrency, setSelectedCurrency] = useState(() => {
+    if (!storageKey) return '';
     try {
-      const data = await fetchDashboardStats(30);
-      setStats(data);
-    } catch (err) {
-      setError(getApiErrorMessage(err, 'Failed to load dashboard statistics.'));
-    } finally {
-      setLoading(false);
+      return localStorage.getItem(storageKey) || '';
+    } catch {
+      return '';
     }
-  }, []);
+  });
+
+  // Reset selected currency when switching accounts
+  useEffect(() => {
+    if (!storageKey) {
+      setSelectedCurrency('');
+      return;
+    }
+    try {
+      setSelectedCurrency(localStorage.getItem(storageKey) || '');
+    } catch {
+      setSelectedCurrency('');
+    }
+  }, [storageKey]);
+
+  const loadStats = useCallback(
+    async ({ silent = false } = {}) => {
+      if (silent) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      setError('');
+      try {
+        const data = await fetchDashboardStats({
+          upcomingDays: 30,
+          convert: true,
+          displayCurrency: selectedCurrency,
+        });
+        setStats(data);
+      } catch (err) {
+        setError(getApiErrorMessage(err, 'Failed to load dashboard statistics.'));
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [selectedCurrency]
+  );
 
   useEffect(() => {
-    loadStats();
-  }, [loadStats]);
+    loadStats({ silent: stats !== null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCurrency]);
+
+  function handleCurrencyChange(event) {
+    const nextCurrency = event.target.value;
+    setSelectedCurrency(nextCurrency);
+    if (storageKey) {
+      try {
+        localStorage.setItem(storageKey, nextCurrency);
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }
 
   if (loading) {
     return (
@@ -74,7 +132,15 @@ export function DashboardPage() {
   if (!stats) return null;
 
   const hasAnySubscriptions = stats.statusSummary.total > 0;
-  const currency = stats.currency || 'INR';
+  const currency = stats.currency || user?.defaultCurrency || 'INR';
+  const isConverted = Boolean(stats.conversion?.isConverted);
+  const rateEntries = Object.entries(stats.conversion?.ratesToTarget || {});
+  const sourceLabel =
+    stats.conversion?.source === 'live'
+      ? `Live rate${stats.conversion.updatedAt ? ` (${stats.conversion.updatedAt})` : ''}`
+      : stats.conversion?.source === 'cache'
+        ? `Cached rate${stats.conversion.updatedAt ? ` (${stats.conversion.updatedAt})` : ''}`
+        : 'Estimated fallback rate';
 
   const statusChartData = [
     { name: 'Active', key: 'active', value: stats.statusSummary.active },
@@ -85,21 +151,59 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {stats.hasMixedCurrencies && (
-        <div className="flex items-start gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
-          <div>
-            <p className="font-medium">Multiple currencies detected</p>
-            <p className="mt-0.5 text-xs text-indigo-800">
-              Primary KPI cards display totals in <strong>{currency}</strong> without currency
-              conversion. Breakdown by currency:{' '}
-              {stats.currencyBreakdown
-                .map((c) => `${formatCurrency(c.monthlyTotal, c.currency)}/mo (${c.activeCount})`)
-                .join(' · ')}
+      {/* Compact currency bar with ONE conversion dropdown */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          {isConverted ? (
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
+              <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+                <ArrowLeftRight className="h-3.5 w-3.5" />
+                Converted to {currency}
+              </span>
+              <span className="text-slate-400">·</span>
+              <span>{sourceLabel}</span>
+              {rateEntries.length > 0 && (
+                <>
+                  <span className="text-slate-400">·</span>
+                  <span>
+                    {rateEntries
+                      .map(([from, rate]) => `1 ${from} ≈ ${formatCurrency(rate, currency)}`)
+                      .join(', ')}
+                  </span>
+                </>
+              )}
+              {stats.unconvertedCurrencies?.length > 0 && (
+                <span className="font-medium text-amber-700">
+                  (Excluded: {stats.unconvertedCurrencies.join(', ')})
+                </span>
+              )}
             </p>
-          </div>
+          ) : (
+            <p className="text-xs text-slate-500">
+              All active totals shown in <span className="font-semibold text-slate-700">{currency}</span>
+            </p>
+          )}
         </div>
-      )}
+
+        <div className="flex shrink-0 items-center gap-2 self-start sm:self-auto">
+          {refreshing && <Loader2 className="h-4 w-4 animate-spin text-slate-400" />}
+          <label htmlFor="dashboard-currency" className="text-xs font-medium text-slate-500">
+            Currency
+          </label>
+          <select
+            id="dashboard-currency"
+            value={selectedCurrency || currency}
+            onChange={handleCurrencyChange}
+            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+          >
+            {SUPPORTED_CURRENCIES.map((curr) => (
+              <option key={curr.code} value={curr.code}>
+                {curr.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
 
       {stats.overdueRenewalsCount > 0 && (
         <div className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
@@ -132,14 +236,14 @@ export function DashboardPage() {
         <KpiCard
           title="Est. Monthly Spending"
           value={formatCurrency(stats.estimatedMonthlySpending, currency)}
-          subtitle="Active subscriptions only"
+          subtitle={isConverted ? `Total in ${currency} (converted)` : `Active subscriptions in ${currency}`}
           icon={Wallet}
           accent="brand"
         />
         <KpiCard
           title="Est. Yearly Spending"
           value={formatCurrency(stats.estimatedYearlySpending, currency)}
-          subtitle="Annualized recurring rate"
+          subtitle={`Annualized total in ${currency}`}
           icon={TrendingUp}
           accent="violet"
         />

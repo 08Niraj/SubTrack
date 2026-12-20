@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import AppError from "../utils/AppError.js";
 import { BILLING_CYCLES, isValidISODateOnly } from "../utils/billingDates.js";
 import { SUBSCRIPTION_CATEGORIES, SUBSCRIPTION_STATUSES } from "../models/Subscription.js";
+import { SUPPORTED_CURRENCIES } from "../models/User.js";
 
 const CURRENCY_REGEX = /^[A-Z]{3}$/;
 const ALLOWED_SORT_FIELDS = ["amount", "nextBillingDate", "createdAt", "name"];
@@ -300,7 +301,7 @@ export const validateListQuery = (req, res, next) => {
 
 // Dashboard query validation
 export const validateDashboardQuery = (req, res, next) => {
-  const { upcomingDays } = req.query || {};
+  const { upcomingDays, convert, displayCurrency } = req.query || {};
   let days = 30;
 
   if (upcomingDays !== undefined) {
@@ -310,6 +311,29 @@ export const validateDashboardQuery = (req, res, next) => {
     }
   }
 
-  req.query = { upcomingDays: days };
+  let shouldConvert = false;
+  if (convert !== undefined) {
+    if (convert === true || convert === "true") {
+      shouldConvert = true;
+    } else if (convert === false || convert === "false") {
+      shouldConvert = false;
+    } else {
+      return next(new AppError("convert must be true or false", 400));
+    }
+  }
+
+  let cleanDisplayCurrency = "";
+  if (displayCurrency !== undefined && displayCurrency !== "") {
+    cleanDisplayCurrency = String(displayCurrency).trim().toUpperCase();
+    if (!SUPPORTED_CURRENCIES.includes(cleanDisplayCurrency)) {
+      return next(new AppError("Unsupported displayCurrency", 400));
+    }
+  }
+
+  req.query = {
+    upcomingDays: days,
+    convert: shouldConvert,
+    ...(cleanDisplayCurrency ? { displayCurrency: cleanDisplayCurrency } : {}),
+  };
   next();
 };

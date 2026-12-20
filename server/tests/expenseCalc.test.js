@@ -61,3 +61,27 @@ test("mixed currencies without preferred currency fall back cleanly without mixi
   assert.equal(summary.categoryBreakdown[0].category, "Software");
   assert.equal(summary.currencyBreakdown.length, 2);
 });
+
+test("combined conversion mode converts all active currencies into targetCurrency", () => {
+  const subs = [
+    { name: "Spotify", amount: 200, currency: "INR", category: "Entertainment", billingCycle: "monthly", status: "active" },
+    { name: "Notion", amount: 10, currency: "USD", category: "Productivity", billingCycle: "monthly", status: "active" },
+    { name: "Paused", amount: 50, currency: "USD", category: "Software", billingCycle: "monthly", status: "paused" },
+  ];
+
+  // With USD -> INR rate = 85: 200 + (10 * 85) = 1050 INR/mo, 12600 INR/yr (paused excluded)
+  const summary = calculateExpenseSummary(subs, "INR", {
+    convert: true,
+    targetCurrency: "INR",
+    rates: { USD: 1, INR: 85 },
+  });
+
+  assert.equal(summary.currency, "INR");
+  assert.equal(summary.estimatedMonthlySpending, 1050);
+  assert.equal(summary.estimatedYearlySpending, 12600);
+  assert.equal(summary.categoryBreakdown.length, 2);
+  assert.equal(summary.unconvertedCurrencies.length, 0);
+  const usdEntry = summary.currencyBreakdown.find((c) => c.currency === "USD");
+  assert.equal(usdEntry.monthlyTotal, 10);
+  assert.equal(usdEntry.convertedMonthlyTotal, 850);
+});
