@@ -1,0 +1,15 @@
+{
+  "name": "subtrack",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SubTrack — Subscription Tracking and Management Platform (Phase 1)",
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build:client": "npm --prefix client run build",
+    "seed:server": "npm --prefix server run seed",
+    "seed:reset": "npm --prefix server run seed:reset",
+    "test:server": "npm --prefix server test"
+  }
+}
