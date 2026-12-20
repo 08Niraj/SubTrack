@@ -42,6 +42,26 @@ npm run seed:reset
 
 ---
 
+## Application Architecture
+
+SubTrack follows a clean client-server MERN architecture with a layered backend (thin controllers, business logic in services, and plain-JS validation middlewares):
+
+```mermaid
+flowchart LR
+    UI["React + Vite Client<br/>(Pages & Components)"] -->|Axios + httpOnly Cookie| Proxy["Vite /api Proxy<br/>(CORS in prod)"]
+    Proxy --> Routes["Express Routes<br/>(/auth, /subscriptions, /dashboard)"]
+    Routes --> MW["Auth & Rate Limit<br/>+ JS Validators"]
+    MW --> Ctrl["Controllers<br/>(Thin HTTP layer)"]
+    Ctrl --> Svc["Services<br/>(Business Logic)"]
+    Svc --> Utils["Utils<br/>(billingDates, expenseCalc, currencyRates)"]
+    Svc --> DB[("MongoDB<br/>(Users & Subscriptions)")]
+    Utils --> FX["Frankfurter FX API<br/>(1h Cache + Fallback)"]
+```
+
+- **Request flow:** Every protected route verifies the `subtrack_token` `httpOnly` JWT cookie, validates and whitelists input fields, derives `userId` from the authenticated session (never `req.body`), and enforces `{ _id, userId }` ownership checks in MongoDB queries.
+
+---
+
 ## Folder Structure
 
 ```text
@@ -128,18 +148,17 @@ project-1/
 
 ---
 
-## How We Used CodeZero
+## AI Development Experience (Code0 / CodeZero)
 
-We used the **CodeZero** VS Code extension (powered by GitHub Copilot CLI) as a review, indexing, and security check layer on top of this repository:
+During development, I used the **Code0 (CodeZero)** VS Code extension as an engineering review, analysis, and security-check companion alongside the codebase.
 
-1. **Workspace Indexing & Code Graph:** Connected the repository so CodeZero could trace connections across `server/` (`routes → controllers → services → models → utils`) and `client/` (`api → context → pages → components`).
-2. **Code Review Pass:** Caught four real improvements which were fixed and covered by tests:
-   - **Major:** Mixed-currency fallback in `expenseCalc.js` when none of a user's active subscriptions match their preferred currency.
-   - **Minor:** Strict boolean parsing for `recalculateNextBillingDate` (so `"false"` is never coerced to `true`).
-   - **Minor:** Allowing users to clear `nextBillingDate` on edit by sending `null` to trigger recalculation.
-   - **Nit:** Splitting frontend vendor/chart chunks in `vite.config.js` to eliminate Vite's 500 kB chunk warning.
-3. **Security Audit:** Verified authentication, authorization, cross-user data isolation, mass assignment, input validation, cookie security, CORS, rate limiting, secrets handling, injection safety, and data exposure — result: **0 vulnerabilities found, Overall risk: Low**.
-4. **Git Tree Review:** Used the visual diff/history flow to verify changes stayed scoped and `.env` files remained untracked before pushing to GitHub.
+### Specific Tasks Where Code0 Helped
+1. **Repository & flow analysis:** Mapped the full-stack flow across React/Vite, Express routes, validators, auth middleware, controllers, services, and Mongoose models.
+2. **Caught the mixed-currency bug (Major):** Flagged that `expenseCalc.js` could show zero totals and an empty category breakdown when a user's preferred currency didn't match their active subscriptions (e.g., `INR` preferred with `USD` and `EUR` plans).
+3. **Caught boolean coercion in validation (Minor):** Flagged that `Boolean(recalculateNextBillingDate)` in `subscription.validator.js` treated the string `"false"` as `true`.
+4. **Caught the edit-form date clearing gap (Minor):** Flagged that clearing `nextBillingDate` on the edit form omitted the field instead of resetting/recalculating it.
+5. **Flagged frontend bundle size (Nit):** Noted Vite's 500 kB chunk warning on the ~738 kB bundle, which led to splitting `react`, `charts`, and `vendor` chunks in `vite.config.js`.
+6. **Ran a security review:** Checked authentication, cross-user isolation, mass assignment, validation, cookies, CORS, rate limiting, secrets, injection safety, and data exposure — reporting **no vulnerabilities found (Low overall risk)**.
 
 ---
 
