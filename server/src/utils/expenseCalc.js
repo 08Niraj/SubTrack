@@ -52,10 +52,6 @@ export function calculateExpenseSummary(subscriptions, preferredCurrency = 'INR'
     total: subscriptions.length,
   };
 
-  let estimatedMonthlySpendingRaw = 0;
-  let estimatedYearlySpendingRaw = 0;
-
-  const categoryTotalsMap = new Map();
   const currencyTotalsMap = new Map();
 
   for (const sub of subscriptions) {
@@ -83,22 +79,6 @@ export function calculateExpenseSummary(subscriptions, preferredCurrency = 'INR'
     existingCurrency.yearlyTotal += yearlyRaw;
     existingCurrency.activeCount += 1;
     currencyTotalsMap.set(currency, existingCurrency);
-
-    if (currency === preferredCurrency.toUpperCase()) {
-      estimatedMonthlySpendingRaw += monthlyRaw;
-      estimatedYearlySpendingRaw += yearlyRaw;
-    }
-
-    const existingCategory = categoryTotalsMap.get(sub.category) || {
-      category: sub.category,
-      monthlyTotal: 0,
-      yearlyTotal: 0,
-      count: 0,
-    };
-    existingCategory.monthlyTotal += monthlyRaw;
-    existingCategory.yearlyTotal += yearlyRaw;
-    existingCategory.count += 1;
-    categoryTotalsMap.set(sub.category, existingCategory);
   }
 
   const currencyBreakdown = Array.from(currencyTotalsMap.values())
@@ -108,48 +88,49 @@ export function calculateExpenseSummary(subscriptions, preferredCurrency = 'INR'
       yearlyTotal: roundCurrency(entry.yearlyTotal),
       activeCount: entry.activeCount,
     }))
-    .sort((a, b) => b.monthlyTotal - a.monthlyTotal);
+    .sort((a, b) => b.monthlyTotal - a.monthlyTotal || a.currency.localeCompare(b.currency));
 
   const hasMixedCurrencies = currencyBreakdown.length > 1;
-  // If user has active subscriptions only in a single non-preferred currency, display that currency
-  // so KPI cards remain accurate instead of showing 0.
-  let effectiveCurrency = preferredCurrency.toUpperCase();
-  let estimatedMonthlySpending = roundCurrency(estimatedMonthlySpendingRaw);
-  let estimatedYearlySpending = roundCurrency(estimatedYearlySpendingRaw);
+  const preferredUpper = preferredCurrency.toUpperCase();
+  const hasPreferredCurrency = currencyBreakdown.some((entry) => entry.currency === preferredUpper);
 
-  if (currencyBreakdown.length === 1 && currencyBreakdown[0].currency !== effectiveCurrency) {
-    effectiveCurrency = currencyBreakdown[0].currency;
-    estimatedMonthlySpending = currencyBreakdown[0].monthlyTotal;
-    estimatedYearlySpending = currencyBreakdown[0].yearlyTotal;
+  // Use preferred currency if any active subscription uses it.
+  // Otherwise fall back to the top active currency so totals are never silently zero.
+  const effectiveCurrency =
+    hasPreferredCurrency || currencyBreakdown.length === 0
+      ? preferredUpper
+      : currencyBreakdown[0].currency;
+
+  const effectiveCurrencyTotals = currencyTotalsMap.get(effectiveCurrency);
+  const estimatedMonthlySpending = effectiveCurrencyTotals
+    ? roundCurrency(effectiveCurrencyTotals.monthlyTotal)
+    : 0;
+  const estimatedYearlySpending = effectiveCurrencyTotals
+    ? roundCurrency(effectiveCurrencyTotals.yearlyTotal)
+    : 0;
+
+  // Category breakdown only sums active subscriptions in effectiveCurrency (never mixes currencies).
+  const effectiveCategoryMap = new Map();
+  for (const sub of subscriptions) {
+    if (sub.status !== 'active') continue;
+    const subCurrency = (sub.currency || preferredUpper || 'INR').toUpperCase();
+    if (subCurrency !== effectiveCurrency) continue;
+
+    const monthlyRaw = Number(sub.amount) * (MONTHLY_MULTIPLIERS[sub.billingCycle] ?? 0);
+    const yearlyRaw = Number(sub.amount) * (YEARLY_MULTIPLIERS[sub.billingCycle] ?? 0);
+    const existing = effectiveCategoryMap.get(sub.category) || {
+      category: sub.category,
+      monthlyTotal: 0,
+      yearlyTotal: 0,
+      count: 0,
+    };
+    existing.monthlyTotal += monthlyRaw;
+    existing.yearlyTotal += yearlyRaw;
+    existing.count += 1;
+    effectiveCategoryMap.set(sub.category, existing);
   }
 
-  // Category breakdown reflects active subscriptions in the effective primary currency when mixed,
-  // or all active subscriptions when single-currency.
-  let categoryBreakdown;
-  if (hasMixedCurrencies) {
-    const filteredCatMap = new Map();
-    for (const sub of subscriptions) {
-      if (sub.status !== 'active') continue;
-      if ((sub.currency || 'INR').toUpperCase() !== effectiveCurrency) continue;
-      const monthlyRaw = Number(sub.amount) * (MONTHLY_MULTIPLIERS[sub.billingCycle] ?? 0);
-      const yearlyRaw = Number(sub.amount) * (YEARLY_MULTIPLIERS[sub.billingCycle] ?? 0);
-      const existing = filteredCatMap.get(sub.category) || {
-        category: sub.category,
-        monthlyTotal: 0,
-        yearlyTotal: 0,
-        count: 0,
-      };
-      existing.monthlyTotal += monthlyRaw;
-      existing.yearlyTotal += yearlyRaw;
-      existing.count += 1;
-      filteredCatMap.set(sub.category, existing);
-    }
-    categoryBreakdown = Array.from(filteredCatMap.values());
-  } else {
-    categoryBreakdown = Array.from(categoryTotalsMap.values());
-  }
-
-  categoryBreakdown = categoryBreakdown
+  const categoryBreakdown = Array.from(effectiveCategoryMap.values())
     .map((entry) => ({
       category: entry.category,
       monthlyTotal: roundCurrency(entry.monthlyTotal),

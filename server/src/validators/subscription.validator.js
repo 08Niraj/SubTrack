@@ -176,17 +176,27 @@ export const validateUpdateSubscription = (req, res, next) => {
     updates.startDate = String(startDate).trim();
   }
 
-  if (nextBillingDate !== undefined && nextBillingDate !== "") {
-    if (!isValidISODateOnly(String(nextBillingDate).trim())) {
+  if (nextBillingDate !== undefined) {
+    if (nextBillingDate === null || nextBillingDate === "") {
+      // Allow clearing nextBillingDate so the service recalculates it from startDate + billingCycle.
+      updates.nextBillingDate = null;
+    } else if (!isValidISODateOnly(String(nextBillingDate).trim())) {
       return next(
         new AppError("Next billing date must be a valid date in YYYY-MM-DD format", 400)
       );
+    } else {
+      updates.nextBillingDate = String(nextBillingDate).trim();
     }
-    updates.nextBillingDate = String(nextBillingDate).trim();
   }
 
   if (recalculateNextBillingDate !== undefined) {
-    updates.recalculateNextBillingDate = Boolean(recalculateNextBillingDate);
+    if (recalculateNextBillingDate === true || recalculateNextBillingDate === "true") {
+      updates.recalculateNextBillingDate = true;
+    } else if (recalculateNextBillingDate === false || recalculateNextBillingDate === "false") {
+      updates.recalculateNextBillingDate = false;
+    } else {
+      return next(new AppError("recalculateNextBillingDate must be true or false", 400));
+    }
   }
 
   if (reminderDaysBefore !== undefined) {

@@ -171,12 +171,33 @@ test("SubTrack API: auth, CRUD, isolation, status changes, and dashboard stats",
   assert.equal(searchRes.body.data.subscriptions.length, 1);
   assert.equal(searchRes.body.data.subscriptions[0].name, "Netflix");
 
-  // 7. Update subscription
+  // 7. Update subscription (including boolean parsing & clearing nextBillingDate)
   const updated = await userAAgent.put(`/api/subscriptions/${sub1Id}`).send({
     amount: 649,
   });
   assert.equal(updated.status, 200);
   assert.equal(updated.body.data.subscription.amount, 649);
+
+  // String "false" must NOT trigger recalculation of stored nextBillingDate ("2026-02-28")
+  const keepDate = await userAAgent.put(`/api/subscriptions/${sub1Id}`).send({
+    amount: 650,
+    recalculateNextBillingDate: "false",
+  });
+  assert.equal(keepDate.status, 200);
+  assert.equal(keepDate.body.data.subscription.nextBillingDate, "2026-02-28");
+
+  // Invalid boolean string rejected
+  const badBool = await userAAgent.put(`/api/subscriptions/${sub1Id}`).send({
+    recalculateNextBillingDate: "maybe",
+  });
+  assert.equal(badBool.status, 400);
+
+  // Clearing nextBillingDate (null) recalculates it from startDate + billingCycle
+  const clearedDate = await userAAgent.put(`/api/subscriptions/${sub1Id}`).send({
+    nextBillingDate: null,
+  });
+  assert.equal(clearedDate.status, 200);
+  assert.notEqual(clearedDate.body.data.subscription.nextBillingDate, "2026-02-28");
 
   // 8. Delete subscription
   const deleted = await userAAgent.delete(`/api/subscriptions/${sub1Id}`);

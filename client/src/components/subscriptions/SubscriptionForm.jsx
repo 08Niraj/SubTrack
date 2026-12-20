@@ -99,6 +99,9 @@ export function SubscriptionForm({
         payload.recalculateNextBillingDate = true;
       } else if (form.nextBillingDate) {
         payload.nextBillingDate = form.nextBillingDate;
+      } else {
+        // Explicitly send null so clearing the date triggers backend recalculation.
+        payload.nextBillingDate = null;
       }
     } else if (form.nextBillingDate) {
       payload.nextBillingDate = form.nextBillingDate;
@@ -247,12 +250,10 @@ export function SubscriptionForm({
             disabled={isEdit && form.recalculateNextBillingDate}
             className="input-field"
           />
-          {!isEdit && (
-            <p className="mt-1 flex items-start gap-1 text-xs text-slate-500">
-              <CalendarDays className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              Leave blank to calculate automatically from start date &amp; billing cycle.
-            </p>
-          )}
+          <p className="mt-1 flex items-start gap-1 text-xs text-slate-500">
+            <CalendarDays className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            Leave blank to calculate automatically from start date &amp; billing cycle.
+          </p>
         </div>
 
         {isEdit && (

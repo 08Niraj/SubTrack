@@ -43,3 +43,21 @@ test("excludes paused, cancelled, and expired subscriptions from spending totals
   });
   assert.equal(summary.categoryBreakdown.length, 2);
 });
+
+test("mixed currencies without preferred currency fall back cleanly without mixing", () => {
+  const subs = [
+    { name: "SaaS A", amount: 50, currency: "USD", category: "Software", billingCycle: "monthly", status: "active" },
+    { name: "SaaS B", amount: 20, currency: "EUR", category: "Cloud & Hosting", billingCycle: "monthly", status: "active" },
+  ];
+
+  // Preferred is INR, none exist -> falls back to top active currency (USD: 50/mo)
+  const summary = calculateExpenseSummary(subs, "INR");
+
+  assert.equal(summary.hasMixedCurrencies, true);
+  assert.equal(summary.currency, "USD");
+  assert.equal(summary.estimatedMonthlySpending, 50);
+  assert.equal(summary.estimatedYearlySpending, 600);
+  assert.equal(summary.categoryBreakdown.length, 1);
+  assert.equal(summary.categoryBreakdown[0].category, "Software");
+  assert.equal(summary.currencyBreakdown.length, 2);
+});

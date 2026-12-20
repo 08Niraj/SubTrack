@@ -129,13 +129,13 @@ export const updateSubscription = async (userId, subscriptionId, payload) => {
   }
   if (payload.paymentMethod !== undefined) subscription.paymentMethod = payload.paymentMethod;
 
-  if (payload.nextBillingDate !== undefined) {
-    subscription.nextBillingDate = normalizeToUTCDate(payload.nextBillingDate);
-  } else if (payload.recalculateNextBillingDate === true) {
+  if (payload.nextBillingDate === null || payload.recalculateNextBillingDate === true) {
     subscription.nextBillingDate = calculateNextBillingDate(
       subscription.startDate,
       subscription.billingCycle
     );
+  } else if (payload.nextBillingDate !== undefined) {
+    subscription.nextBillingDate = normalizeToUTCDate(payload.nextBillingDate);
   }
 
   await subscription.save();
